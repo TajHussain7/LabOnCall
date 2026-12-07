@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-primary: #0E7490;
+  --color-primary-dark: #0B5568;
+  --color-primary-tint: #E6F4F7;
+  --color-ink: #0F2A3D;
+  --color-muted: #5B6B7A;
+  --color-border: #D8E3E8;
+  --color-surface: #F4F9FB;
+  --color-bg: #FFFFFF;
+  --color-accent: #C93E22;
+  --color-accent-dark: #B8341A;
+  --color-accent-tint: #FDEEE9;
+  --color-success: #1E7B4B;
+  --color-warning: #8A5A00;
+  --color-danger: #B42318;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 2px rgba(15, 42, 61, 0.06), 0 4px 12px rgba(15, 42, 61, 0.06);
+  --shadow-raised: 0 8px 24px rgba(15, 42, 61, 0.12);
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-slow: 350ms;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

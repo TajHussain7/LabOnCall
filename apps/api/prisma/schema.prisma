@@ -1,0 +1,681 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  super_admin
+  operations
+  support_agent
+  content_manager
+
+  @@map("user_role")
+}
+
+enum BookingStatus {
+  pending
+  confirmed
+  collector_assigned
+  on_the_way
+  sample_collected
+  processing
+  report_ready
+  completed
+  cancelled
+  rejected
+  no_show
+
+  @@map("booking_status")
+}
+
+enum Gender {
+  male
+  female
+  other
+
+  @@map("gender")
+}
+
+enum BookingSource {
+  web
+  admin
+  phone
+
+  @@map("booking_source")
+}
+
+enum ItemType {
+  service
+  package
+
+  @@map("item_type")
+}
+
+enum NotifChannel {
+  whatsapp
+  sms
+  email
+
+  @@map("notif_channel")
+}
+
+enum NotifStatus {
+  queued
+  sending
+  sent
+  failed
+  skipped
+
+  @@map("notif_status")
+}
+
+enum FileKind {
+  prescription
+  report
+
+  @@map("file_kind")
+}
+
+model User {
+  id             BigInt    @id @default(autoincrement())
+  email          String    @unique
+  fullName       String    @map("full_name")
+  phone          String?
+  passwordHash   String    @map("password_hash")
+  role           UserRole
+  isActive       Boolean   @default(true) @map("is_active")
+  totpSecret     String?   @map("totp_secret")
+  totpEnabled    Boolean   @default(false) @map("totp_enabled")
+  failedAttempts Int       @default(0) @map("failed_attempts") @db.SmallInt
+  lockedUntil    DateTime? @map("locked_until") @db.Timestamptz
+  lastLoginAt    DateTime? @map("last_login_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  sessions              AdminSession[]
+  passwordResets        PasswordReset[]
+  blockedPhones         BlockedPhone[]
+  auditLogs             AuditLog[]
+  createdServices       Service[]
+  slotOverrides         SlotOverride[]
+  createdBookings       Booking[]
+  bookingStatusChanges  BookingStatusHistory[]
+  bookingNotes          BookingNote[]
+  uploadedReports       Report[]
+  uploadedMedia         Media[]
+  updatedSettings       Setting[]
+
+  @@map("users")
+}
+
+model AdminSession {
+  id           String   @id
+  userId       BigInt   @map("user_id")
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz
+  lastActiveAt DateTime @default(now()) @map("last_active_at") @db.Timestamptz
+  ipAddress    String?  @map("ip_address")
+  userAgent    String?  @map("user_agent")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("admin_sessions")
+}
+
+model PasswordReset {
+  id        BigInt    @id @default(autoincrement())
+  userId    BigInt    @map("user_id")
+  tokenHash String    @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_resets")
+}
+
+model BlockedPhone {
+  phone     String   @id
+  reason    String?
+  blockedBy BigInt?  @map("blocked_by")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User? @relation(fields: [blockedBy], references: [id])
+
+  @@map("blocked_phones")
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  userId     BigInt?  @map("user_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  beforeData Json?    @map("before_data")
+  afterData  Json?    @map("after_data")
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}
+
+model Media {
+  id         BigInt   @id @default(autoincrement())
+  storageKey String   @unique @map("storage_key")
+  url        String
+  altText    String?  @map("alt_text")
+  mimeType   String   @map("mime_type")
+  width      Int?
+  height     Int?
+  sizeBytes  Int      @map("size_bytes")
+  uploadedBy BigInt?  @map("uploaded_by")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  uploader       User?         @relation(fields: [uploadedBy], references: [id])
+  categories     Category[]
+  services       Service[]
+  packages       Package[]
+  desktopBanners Banner[]      @relation("BannerDesktopImage")
+  mobileBanners  Banner[]      @relation("BannerMobileImage")
+  contentItems   ContentItem[]
+
+  @@map("media")
+}
+
+model Category {
+  id             BigInt   @id @default(autoincrement())
+  name           String
+  slug           String   @unique
+  description    String?
+  icon           String?
+  imageId        BigInt?  @map("image_id")
+  sortOrder      Int      @default(0) @map("sort_order")
+  isActive       Boolean  @default(true) @map("is_active")
+  seoTitle       String?  @map("seo_title")
+  seoDescription String?  @map("seo_description")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  image    Media?    @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  services Service[]
+
+  @@map("categories")
+}
+
+model Service {
+  id               BigInt    @id @default(autoincrement())
+  categoryId       BigInt    @map("category_id")
+  name             String
+  slug             String    @unique
+  shortDescription String?   @map("short_description")
+  description      String?
+  sampleType       String?   @map("sample_type")
+  preparation      String?
+  turnaroundText   String?   @map("turnaround_text")
+  price            Int
+  compareAtPrice   Int?      @map("compare_at_price")
+  keywords         String[]  @default([])
+  imageId          BigInt?   @map("image_id")
+  imageUrl         String?   @map("image_url")
+  isActive         Boolean   @default(true) @map("is_active")
+  isFeatured       Boolean   @default(false) @map("is_featured")
+  sortOrder        Int       @default(0) @map("sort_order")
+  seoTitle         String?   @map("seo_title")
+  seoDescription   String?   @map("seo_description")
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz
+  createdBy        BigInt?   @map("created_by")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  category     Category      @relation(fields: [categoryId], references: [id])
+  image        Media?        @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  creator      User?         @relation(fields: [createdBy], references: [id])
+  packageItems PackageItem[]
+  bookingItems BookingItem[]
+
+  @@map("services")
+}
+
+model Package {
+  id               BigInt    @id @default(autoincrement())
+  name             String
+  slug             String    @unique
+  shortDescription String?   @map("short_description")
+  description      String?
+  price            Int
+  imageId          BigInt?   @map("image_id")
+  imageUrl         String?   @map("image_url")
+  isActive         Boolean   @default(true) @map("is_active")
+  isFeatured       Boolean   @default(false) @map("is_featured")
+  sortOrder        Int       @default(0) @map("sort_order")
+  seoTitle         String?   @map("seo_title")
+  seoDescription   String?   @map("seo_description")
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  image        Media?        @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  items        PackageItem[]
+  bookingItems BookingItem[]
+
+  @@map("packages")
+}
+
+model PackageItem {
+  packageId BigInt @map("package_id")
+  serviceId BigInt @map("service_id")
+  sortOrder Int    @default(0) @map("sort_order")
+
+  package Package @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id])
+
+  @@id([packageId, serviceId])
+  @@map("package_items")
+}
+
+model Area {
+  id        BigInt   @id @default(autoincrement())
+  name      String   @unique
+  extraFee  Int?     @map("extra_fee")
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  bookings Booking[]
+
+  @@map("areas")
+}
+
+model SlotTemplate {
+  id        BigInt   @id @default(autoincrement())
+  dayOfWeek Int      @map("day_of_week") @db.SmallInt
+  startTime DateTime @map("start_time") @db.Time
+  endTime   DateTime @map("end_time") @db.Time
+  capacity  Int      @db.SmallInt
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  overrides SlotOverride[]
+  bookings  Booking[]
+
+  @@unique([dayOfWeek, startTime, endTime])
+  @@map("slot_templates")
+}
+
+model SlotOverride {
+  id             BigInt   @id @default(autoincrement())
+  date           DateTime @db.Date
+  slotTemplateId BigInt?  @map("slot_template_id")
+  isClosed       Boolean  @default(false) @map("is_closed")
+  capacity       Int?     @db.SmallInt
+  note           String?
+  createdBy      BigInt?  @map("created_by")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  slotTemplate SlotTemplate? @relation(fields: [slotTemplateId], references: [id], onDelete: Cascade)
+  creator      User?         @relation(fields: [createdBy], references: [id])
+
+  @@map("slot_overrides")
+}
+
+model Collector {
+  id        BigInt   @id @default(autoincrement())
+  fullName  String   @map("full_name")
+  phone     String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  bookings Booking[]
+
+  @@map("collectors")
+}
+
+model BookingCounter {
+  day     DateTime @id @db.Date
+  lastSeq Int      @default(0) @map("last_seq")
+
+  @@map("booking_counters")
+}
+
+model Booking {
+  id                 BigInt        @id @default(autoincrement())
+  reference          String        @unique
+  status             BookingStatus @default(pending)
+  source             BookingSource @default(web)
+  contactName        String        @map("contact_name")
+  contactPhone       String        @map("contact_phone")
+  contactEmail       String?       @map("contact_email")
+  areaId             BigInt        @map("area_id")
+  addressLine        String        @map("address_line")
+  landmark           String?
+  scheduledDate      DateTime      @map("scheduled_date") @db.Date
+  slotTemplateId     BigInt?       @map("slot_template_id")
+  slotStart          DateTime      @map("slot_start") @db.Time
+  slotEnd            DateTime      @map("slot_end") @db.Time
+  rescheduleCount    Int           @default(0) @map("reschedule_count") @db.SmallInt
+  subtotal           Int
+  collectionFee      Int           @default(0) @map("collection_fee")
+  total              Int
+  currency           String        @default("PKR") @db.Char(3)
+  paymentMethod      String        @default("pay_at_visit") @map("payment_method")
+  paymentStatus      String        @default("unpaid") @map("payment_status")
+  collectorId        BigInt?       @map("collector_id")
+  customerNotes      String?       @map("customer_notes")
+  cancelReason       String?       @map("cancel_reason")
+  isChargeableCancel Boolean       @default(false) @map("is_chargeable_cancel")
+  confirmedAt        DateTime?     @map("confirmed_at") @db.Timestamptz
+  collectedAt        DateTime?     @map("collected_at") @db.Timestamptz
+  completedAt        DateTime?     @map("completed_at") @db.Timestamptz
+  cancelledAt        DateTime?     @map("cancelled_at") @db.Timestamptz
+  consentAt          DateTime      @map("consent_at") @db.Timestamptz
+  ipHash             String?       @map("ip_hash")
+  userAgent          String?       @map("user_agent")
+  createdBy          BigInt?       @map("created_by")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  area          Area                   @relation(fields: [areaId], references: [id])
+  slotTemplate  SlotTemplate?          @relation(fields: [slotTemplateId], references: [id])
+  collector     Collector?             @relation(fields: [collectorId], references: [id])
+  creator       User?                  @relation(fields: [createdBy], references: [id])
+  patients      BookingPatient[]
+  items         BookingItem[]
+  statusHistory BookingStatusHistory[]
+  notes         BookingNote[]
+  files         BookingFile[]
+  reports       Report[]
+  notifications Notification[]
+
+  @@map("bookings")
+}
+
+model BookingPatient {
+  id        BigInt  @id @default(autoincrement())
+  bookingId BigInt  @map("booking_id")
+  position  Int     @db.SmallInt
+  fullName  String  @map("full_name")
+  ageYears  Int?    @map("age_years") @db.SmallInt
+  gender    Gender?
+
+  booking     Booking               @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  itemLinks   BookingItemPatient[]
+
+  @@unique([bookingId, position])
+  @@map("booking_patients")
+}
+
+model BookingItem {
+  id                  BigInt   @id @default(autoincrement())
+  bookingId           BigInt   @map("booking_id")
+  itemType            ItemType @map("item_type")
+  serviceId           BigInt?  @map("service_id")
+  packageId           BigInt?  @map("package_id")
+  nameSnapshot        String   @map("name_snapshot")
+  unitPrice           Int      @map("unit_price")
+  compareAtSnapshot   Int?     @map("compare_at_snapshot")
+  preparationSnapshot String?  @map("preparation_snapshot")
+  quantity            Int      @default(1) @db.SmallInt
+  lineTotal           Int      @map("line_total")
+
+  booking      Booking              @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  service      Service?             @relation(fields: [serviceId], references: [id])
+  package      Package?             @relation(fields: [packageId], references: [id])
+  patientLinks BookingItemPatient[]
+
+  @@map("booking_items")
+}
+
+model BookingItemPatient {
+  bookingItemId    BigInt @map("booking_item_id")
+  bookingPatientId BigInt @map("booking_patient_id")
+
+  bookingItem    BookingItem    @relation(fields: [bookingItemId], references: [id], onDelete: Cascade)
+  bookingPatient BookingPatient @relation(fields: [bookingPatientId], references: [id], onDelete: Cascade)
+
+  @@id([bookingItemId, bookingPatientId])
+  @@map("booking_item_patients")
+}
+
+model BookingStatusHistory {
+  id         BigInt         @id @default(autoincrement())
+  bookingId  BigInt         @map("booking_id")
+  fromStatus BookingStatus? @map("from_status")
+  toStatus   BookingStatus  @map("to_status")
+  changedBy  BigInt?        @map("changed_by")
+  note       String?
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [changedBy], references: [id])
+
+  @@map("booking_status_history")
+}
+
+model BookingNote {
+  id        BigInt   @id @default(autoincrement())
+  bookingId BigInt   @map("booking_id")
+  authorId  BigInt   @map("author_id")
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  author  User    @relation(fields: [authorId], references: [id])
+
+  @@map("booking_notes")
+}
+
+model BookingFile {
+  id         BigInt   @id @default(autoincrement())
+  bookingId  BigInt   @map("booking_id")
+  kind       FileKind @default(prescription)
+  storageKey String   @map("storage_key")
+  mimeType   String   @map("mime_type")
+  sizeBytes  Int      @map("size_bytes")
+  uploadedAt DateTime @default(now()) @map("uploaded_at") @db.Timestamptz
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("booking_files")
+}
+
+model Report {
+  id              BigInt    @id @default(autoincrement())
+  bookingId       BigInt    @map("booking_id")
+  storageKey      String    @map("storage_key")
+  mimeType        String    @map("mime_type")
+  sizeBytes       Int       @map("size_bytes")
+  uploadedBy      BigInt    @map("uploaded_by")
+  accessTokenHash String?   @map("access_token_hash")
+  tokenExpiresAt  DateTime? @map("token_expires_at") @db.Timestamptz
+  firstViewedAt   DateTime? @map("first_viewed_at") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  booking  Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  uploader User    @relation(fields: [uploadedBy], references: [id])
+
+  @@map("reports")
+}
+
+model NotificationTemplate {
+  id                 BigInt         @id @default(autoincrement())
+  key                String
+  channel            NotifChannel
+  language           String         @default("en")
+  body               String
+  providerTemplateId String?        @map("provider_template_id")
+  isActive           Boolean        @default(true) @map("is_active")
+  triggersOn         BookingStatus? @map("triggers_on")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  notifications Notification[]
+
+  @@unique([key, channel, language])
+  @@map("notification_templates")
+}
+
+model Notification {
+  id                BigInt       @id @default(autoincrement())
+  bookingId         BigInt?      @map("booking_id")
+  templateId        BigInt?      @map("template_id")
+  channel           NotifChannel
+  recipient         String
+  payload           Json
+  status            NotifStatus  @default(queued)
+  attempts          Int          @default(0) @db.SmallInt
+  providerMessageId String?      @map("provider_message_id")
+  error             String?
+  nextAttemptAt     DateTime     @default(now()) @map("next_attempt_at") @db.Timestamptz
+  sentAt            DateTime?    @map("sent_at") @db.Timestamptz
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  booking  Booking?              @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  template NotificationTemplate? @relation(fields: [templateId], references: [id])
+
+  @@map("notifications")
+}
+
+model Banner {
+  id              BigInt    @id @default(autoincrement())
+  title           String?
+  subtitle        String?
+  buttonLabel     String?   @map("button_label")
+  buttonUrl       String?   @map("button_url")
+  desktopImageId  BigInt?   @map("desktop_image_id")
+  mobileImageId   BigInt?   @map("mobile_image_id")
+  desktopImageUrl String?   @map("desktop_image_url")
+  mobileImageUrl  String?   @map("mobile_image_url")
+  startsAt        DateTime? @map("starts_at") @db.Timestamptz
+  endsAt          DateTime? @map("ends_at") @db.Timestamptz
+  sortOrder       Int       @default(0) @map("sort_order")
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  desktopImage Media? @relation("BannerDesktopImage", fields: [desktopImageId], references: [id])
+  mobileImage  Media? @relation("BannerMobileImage", fields: [mobileImageId], references: [id])
+
+  @@map("banners")
+}
+
+model HomeSection {
+  id        BigInt   @id @default(autoincrement())
+  key       String   @unique
+  title     String?
+  subtitle  String?
+  config    Json     @default("{}")
+  sortOrder Int      @default(0) @map("sort_order")
+  isVisible Boolean  @default(true) @map("is_visible")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("home_sections")
+}
+
+model ContentItem {
+  id        BigInt   @id @default(autoincrement())
+  groupKey  String   @map("group_key")
+  title     String
+  body      String?
+  icon      String?
+  imageId   BigInt?  @map("image_id")
+  linkUrl   String?  @map("link_url")
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  image Media? @relation(fields: [imageId], references: [id])
+
+  @@map("content_items")
+}
+
+model NavItem {
+  id        BigInt    @id @default(autoincrement())
+  location  String    @default("header")
+  label     String
+  url       String
+  parentId  BigInt?   @map("parent_id")
+  sortOrder Int       @default(0) @map("sort_order")
+  isActive  Boolean   @default(true) @map("is_active")
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  parent   NavItem?  @relation("NavChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children NavItem[] @relation("NavChildren")
+
+  @@map("nav_items")
+}
+
+model Testimonial {
+  id         BigInt    @id @default(autoincrement())
+  authorName String    @map("author_name")
+  areaLabel  String?   @map("area_label")
+  body       String
+  rating     Int?      @db.SmallInt
+  reviewedOn DateTime? @map("reviewed_on") @db.Date
+  source     String?
+  isApproved Boolean   @default(false) @map("is_approved")
+  sortOrder  Int       @default(0) @map("sort_order")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("testimonials")
+}
+
+model Faq {
+  id        BigInt   @id @default(autoincrement())
+  question  String
+  answer    String
+  groupKey  String   @default("general") @map("group_key")
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("faqs")
+}
+
+model Page {
+  id             BigInt   @id @default(autoincrement())
+  slug           String   @unique
+  title          String
+  body           String
+  seoTitle       String?  @map("seo_title")
+  seoDescription String?  @map("seo_description")
+  isPublished    Boolean  @default(true) @map("is_published")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("pages")
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedBy BigInt?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  user User? @relation(fields: [updatedBy], references: [id])
+
+  @@map("settings")
+}
+
+model NewsletterSubscriber {
+  id             BigInt    @id @default(autoincrement())
+  email          String?   @unique
+  phone          String?
+  consentAt      DateTime  @default(now()) @map("consent_at") @db.Timestamptz
+  unsubscribedAt DateTime? @map("unsubscribed_at") @db.Timestamptz
+
+  @@map("newsletter_subscribers")
+}

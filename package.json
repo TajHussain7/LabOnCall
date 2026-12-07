@@ -1,0 +1,26 @@
+{
+  "name": "lab-on-call",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@laboncall/api & npm run dev --workspace=@laboncall/web",
+    "dev:api": "npm run dev --workspace=@laboncall/api",
+    "dev:web": "npm run dev --workspace=@laboncall/web",
+    "build": "npm run build --workspace=@laboncall/shared && npm run build --workspace=@laboncall/api && npm run build --workspace=@laboncall/web",
+    "build:shared": "npm run build --workspace=@laboncall/shared",
+    "build:api": "npm run build --workspace=@laboncall/api",
+    "build:web": "npm run build --workspace=@laboncall/web",
+    "test": "npm run test --workspace=@laboncall/shared && npm run test --workspace=@laboncall/api",
+    "db:generate": "npm run db:generate --workspace=@laboncall/api",
+    "db:push": "npm run db:push --workspace=@laboncall/api",
+    "db:migrate": "npm run db:migrate --workspace=@laboncall/api",
+    "db:seed": "npm run db:seed --workspace=@laboncall/api"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

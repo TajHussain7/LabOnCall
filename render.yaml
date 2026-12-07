@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: laboncall-api
+    runtime: node
+    plan: starter
+    region: singapore
+    buildCommand: npm install && npm run build --workspace=@laboncall/shared && npm run db:generate --workspace=@laboncall/api && npm run build --workspace=@laboncall/api
+    startCommand: npm run start --workspace=@laboncall/api
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_PUBLIC_BUCKET
+        value: laboncall-public
+      - key: SUPABASE_PRIVATE_BUCKET
+        value: laboncall-private
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: IP_HASH_SALT
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
