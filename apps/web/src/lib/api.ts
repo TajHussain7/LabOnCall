@@ -22,10 +22,10 @@ export interface ApiEnvelope<T> {
 
 export async function apiFetch<T>(
   path: string,
-  options: RequestInit & { token?: string; revalidate?: number } = {},
+  options: RequestInit & { token?: string; revalidate?: number; timeoutMs?: number } = {},
 ): Promise<ApiEnvelope<T>> {
   const url = `${getApiBaseUrl()}${path}`;
-  const { token, revalidate, ...restOptions } = options;
+  const { token, revalidate, timeoutMs, ...restOptions } = options;
   const headers = new Headers(restOptions.headers);
   if (!headers.has('Content-Type') && restOptions.body && !(restOptions.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
@@ -34,10 +34,14 @@ export async function apiFetch<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
+  const isServer = typeof window === 'undefined';
+  const effectiveTimeout = timeoutMs ?? (isServer ? 4000 : 65000);
+
   const fetchOpts: RequestInit = {
     ...restOptions,
     headers,
     credentials: 'include',
+    signal: restOptions.signal ?? AbortSignal.timeout(effectiveTimeout),
   };
   if (typeof revalidate === 'number') {
     fetchOpts.next = { revalidate };

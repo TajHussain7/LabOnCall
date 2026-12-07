@@ -1,6 +1,8 @@
 import type { MetadataRoute } from 'next';
 import { fetchPublicPackages, fetchPublicServices } from '@/lib/api';
 
+export const dynamic = 'force-dynamic';
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://laboncall.pk').replace(/\/$/, '');
   const [servicesRes, packages] = await Promise.all([
