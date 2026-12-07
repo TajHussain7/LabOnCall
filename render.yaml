@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: starter
     region: singapore
-    buildCommand: npm install && npm run build --workspace=@laboncall/shared && npm run db:generate --workspace=@laboncall/api && npm run build --workspace=@laboncall/api
+    buildCommand: npm install --include=dev && npm run build --workspace=@laboncall/shared && npm run db:generate --workspace=@laboncall/api && npm run build --workspace=@laboncall/api
     startCommand: npm run start --workspace=@laboncall/api
     healthCheckPath: /api/health
     envVars:
